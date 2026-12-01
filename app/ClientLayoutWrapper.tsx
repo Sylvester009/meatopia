@@ -12,7 +12,6 @@ import FloatingActionButtons from '@/components/FloatingActionButtons';
 import CowSharingPopup from '@/components/popup';
 import {
   DEFAULT_ACCESSIBILITY_SETTINGS,
-  DEFAULT_SEO_SETTINGS,
   normalizeAccessibilitySettings,
   normalizeSEOSettings,
   type AccessibilitySettings,
@@ -21,15 +20,17 @@ import {
 
 export default function ClientLayoutWrapper({
   children,
+  initialSeo,
 }: {
   children: React.ReactNode;
+  initialSeo: SEOSettings;
 }) {
   const pathname = usePathname();
   const isAdminRoute = pathname?.startsWith('/admin');
   const [accessibility, setAccessibility] = useState<AccessibilitySettings>(
     DEFAULT_ACCESSIBILITY_SETTINGS
   );
-  const [seo, setSeo] = useState<SEOSettings>(DEFAULT_SEO_SETTINGS);
+  const [seo, setSeo] = useState<SEOSettings>(initialSeo);
 
   useEffect(() => {
     let active = true;
