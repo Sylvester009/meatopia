@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 export default function Footer() {
   return (
@@ -72,24 +73,24 @@ export default function Footer() {
           </h4>
           <ul className="flex flex-col gap-2 text-sm text-[#6f8961]">
             <li>
-              <a className="hover:text-primary transition-colors" href="#">
-                Beef &amp; Goat
-              </a>
+              <Link className="hover:text-primary transition-colors" href="/">
+                Shop
+              </Link>
             </li>
             <li>
-              <a className="hover:text-primary transition-colors" href="#">
-                Poultry Selections
-              </a>
+              <Link className="hover:text-primary transition-colors" href="/about">
+                About Meatopia
+              </Link>
             </li>
             <li>
-              <a className="hover:text-primary transition-colors" href="#">
-                Meat Sharing Bundles
-              </a>
+              <Link className="hover:text-primary transition-colors" href="/blog">
+                Blog
+              </Link>
             </li>
             <li>
-              <a className="hover:text-primary transition-colors" href="#">
-                Wholesale Inquiries
-              </a>
+              <Link className="hover:text-primary transition-colors" href="/special-events">
+                Special events
+              </Link>
             </li>
           </ul>
         </div>

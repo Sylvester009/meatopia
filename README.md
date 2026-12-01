@@ -16,6 +16,7 @@ Meatopia is a responsive online storefront for a local butcher business. Custome
 - Pay in NGN using Paystack Inline.
 - Submit an email through the cow-sharing interest form so the business can follow up about future sharing.
 - Browse special events and promotions.
+- Read about Meatopia at `/about` and find practical cooking and shopping guides at `/blog`; both pages are linked from the footer. Blog articles are currently static and maintained in the app.
 
 ### Payments and email
 
