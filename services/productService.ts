@@ -183,38 +183,31 @@ export const productService = {
 
     // Get all products directly from Supabase
     async getAllProducts(): Promise<Product[]> {
-        try {
-            const { data, error } = await supabase
-                .from('products')
-                .select(`
-                    *,
-                    tags (*),
-                    cooking_tips (*),
-                    nutritional_info (*),
-                    weight_options (*),
-                    product_images (*)
-                `)
+        const { data, error } = await supabase
+            .from('products')
+            .select(`
+                *,
+                tags (*),
+                cooking_tips (*),
+                nutritional_info (*),
+                weight_options (*),
+                product_images (*)
+            `);
 
-            if (error) {
-                console.error('Error fetching products:', error);
-                return [];
-            }
-
-            const normalizedData = data?.map(product => ({
-                ...product,
-                discount: product.discount !== undefined ? product.discount : null,
-                weightOptions: product.weight_options || [],
-                cookingTips: product.cooking_tips || [],
-                nutritionalInfo: product.nutritional_info || [],
-                tags: product.tags || [],
-                images: product.product_images || [],
-            })) || [];
-
-            return normalizedData;
-        } catch (error) {
+        if (error) {
             console.error('Error fetching products:', error);
-            return [];
+            throw error;
         }
+
+        return (data || []).map(product => ({
+            ...product,
+            discount: product.discount !== undefined ? product.discount : null,
+            weightOptions: product.weight_options || [],
+            cookingTips: product.cooking_tips || [],
+            nutritionalInfo: product.nutritional_info || [],
+            tags: product.tags || [],
+            images: product.product_images || [],
+        }));
     },
 
     async getProductFromSupabase(id: string): Promise<Product | null> {
@@ -322,6 +315,7 @@ export const productService = {
     },
 
      async createProduct(productData: ProductEditorInput): Promise<Product | null> {
+        let createdProductId: string | null = null;
         try {
             // Step 1: Insert the product
             const id = `product_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -351,85 +345,110 @@ export const productService = {
                 console.error('Error creating product:', productError);
                 throw productError;
             }
+            createdProductId = product.id;
 
             // Step 2: Create Tags
-            if (productData.tags && productData.tags.length > 0) {
+            const tags = productData.tags?.filter(tag => tag.label.trim());
+            if (tags && tags.length > 0) {
                 const { error: tagsError } = await supabase
                     .from('tags')
                     .insert(
-                        productData.tags.map(tag => ({
+                        tags.map(tag => ({
                             icon: tag.icon || null,
                             label: tag.label,
                             color: tag.color || null,
-                            product_id: product.id,
+                            productId: product.id,
                         }))
                     );
 
                 if (tagsError) {
                     console.error('Error creating tags:', tagsError);
-                    // Continue - don't throw, just log
+                    throw tagsError;
                 }
             }
 
             // Step 3: Create Cooking Tips
             const cookingTips =
                 productData.cookingTips ?? productData.details?.cookingTips;
-            if (cookingTips && cookingTips.length > 0) {
+            const tips = cookingTips?.filter(tip => tip.trim());
+            if (tips && tips.length > 0) {
                 const { error: cookingError } = await supabase
                     .from('cooking_tips')
                     .insert(
-                        cookingTips.map(tip => ({
+                        tips.map(tip => ({
                             tip,
-                            product_id: product.id,
+                            productId: product.id,
                         }))
                     );
 
                 if (cookingError) {
                     console.error('Error creating cooking tips:', cookingError);
+                    throw cookingError;
                 }
             }
 
             // Step 4: Create Nutritional Info
             const nutritionalInfo =
                 productData.nutritionalInfo ?? productData.details?.nutritionalInfo;
-            if (nutritionalInfo && nutritionalInfo.length > 0) {
+            const infoItems = nutritionalInfo?.filter(info => info.trim());
+            if (infoItems && infoItems.length > 0) {
                 const { error: nutritionError } = await supabase
                     .from('nutritional_info')
                     .insert(
-                        nutritionalInfo.map(info => ({
+                        infoItems.map(info => ({
                             info,
-                            product_id: product.id,
+                            productId: product.id,
                         }))
                     );
 
                 if (nutritionError) {
                     console.error('Error creating nutritional info:', nutritionError);
+                    throw nutritionError;
                 }
             }
 
             // Step 5: Create Weight Options
-            if (productData.weightOptions && productData.weightOptions.length > 0) {
+            const weightOptions = productData.weightOptions?.filter(
+                option =>
+                    option.label.trim() &&
+                    Number.isFinite(option.multiplier) &&
+                    option.multiplier > 0,
+            );
+            if (weightOptions && weightOptions.length > 0) {
                 const { error: weightError } = await supabase
                     .from('weight_options')
                     .insert(
-                        productData.weightOptions.map(option => ({
+                        weightOptions.map(option => ({
                             label: option.label,
                             multiplier: option.multiplier,
                             image: option.image || null,
-                            product_id: product.id,
+                            productId: product.id,
                         }))
                     );
 
                 if (weightError) {
                     console.error('Error creating weight options:', weightError);
+                    throw weightError;
                 }
             }
 
             const completeProduct = await productService.getProductFromSupabase(product.id);
+            if (!completeProduct) {
+                throw new Error('Product was created but could not be loaded.');
+            }
             return completeProduct;
         } catch (error) {
             console.error('Error in createProduct:', error);
-            return null;
+            if (createdProductId) {
+                const { error: cleanupError } = await supabase
+                    .from('products')
+                    .delete()
+                    .eq('id', createdProductId);
+                if (cleanupError) {
+                    console.error('Error cleaning up incomplete product:', cleanupError);
+                }
+            }
+            throw error;
         }
     },
 
@@ -444,13 +463,24 @@ export const productService = {
                 price: productData.price,
                 description: productData.description,
                 image: productData.image,
-                tag: productData.tag || null,
-                tagColor: productData.tagColor || null,
-                rating: productData.rating || null,
-                reviewsCount: productData.reviewsCount || 0,
-                weightUnit: productData.weightUnit || null,
-                discount: productData.discount || null,
-                updated_at: new Date().toISOString(),
+                ...(productData.tag !== undefined && {
+                    tag: productData.tag || null,
+                }),
+                ...(productData.tagColor !== undefined && {
+                    tagColor: productData.tagColor || null,
+                }),
+                ...(productData.rating !== undefined && {
+                    rating: productData.rating || null,
+                }),
+                ...(productData.reviewsCount !== undefined && {
+                    reviewsCount: productData.reviewsCount,
+                }),
+                ...(productData.weightUnit !== undefined && {
+                    weightUnit: productData.weightUnit || null,
+                }),
+                ...(productData.discount !== undefined && {
+                    discount: productData.discount,
+                }),
             };
 
             // Remove undefined values
@@ -476,23 +506,29 @@ export const productService = {
             // Step 3: Update Tags (delete old, create new)
             if (productData.tags !== undefined) {
                 // Delete existing tags
-                await supabase.from('tags').delete().eq('product_id', id);
+                const { error: deleteTagsError } = await supabase
+                    .from('tags')
+                    .delete()
+                    .eq('productId', id);
+                if (deleteTagsError) throw deleteTagsError;
                 
                 // Create new tags
-                if (productData.tags.length > 0) {
+                const tags = productData.tags.filter(tag => tag.label.trim());
+                if (tags.length > 0) {
                     const { error: tagsError } = await supabase
                         .from('tags')
                         .insert(
-                            productData.tags.map(tag => ({
+                            tags.map(tag => ({
                                 icon: tag.icon || null,
                                 label: tag.label,
                                 color: tag.color || null,
-                                product_id: id,
+                                productId: id,
                             }))
                         );
 
                     if (tagsError) {
                         console.error('Error updating tags:', tagsError);
+                        throw tagsError;
                     }
                 }
             }
@@ -501,20 +537,26 @@ export const productService = {
             const cookingTips =
                 productData.cookingTips ?? productData.details?.cookingTips;
             if (cookingTips !== undefined) {
-                await supabase.from('cooking_tips').delete().eq('product_id', id);
+                const { error: deleteTipsError } = await supabase
+                    .from('cooking_tips')
+                    .delete()
+                    .eq('productId', id);
+                if (deleteTipsError) throw deleteTipsError;
                 
-                if (cookingTips.length > 0) {
+                const tips = cookingTips.filter(tip => tip.trim());
+                if (tips.length > 0) {
                     const { error: cookingError } = await supabase
                         .from('cooking_tips')
                         .insert(
-                            cookingTips.map(tip => ({
+                            tips.map(tip => ({
                                 tip,
-                                product_id: id,
+                                productId: id,
                             }))
                         );
 
                     if (cookingError) {
                         console.error('Error updating cooking tips:', cookingError);
+                        throw cookingError;
                     }
                 }
             }
@@ -523,73 +565,90 @@ export const productService = {
             const nutritionalInfo =
                 productData.nutritionalInfo ?? productData.details?.nutritionalInfo;
             if (nutritionalInfo !== undefined) {
-                await supabase.from('nutritional_info').delete().eq('product_id', id);
+                const { error: deleteNutritionError } = await supabase
+                    .from('nutritional_info')
+                    .delete()
+                    .eq('productId', id);
+                if (deleteNutritionError) throw deleteNutritionError;
                 
-                if (nutritionalInfo.length > 0) {
+                const infoItems = nutritionalInfo.filter(info => info.trim());
+                if (infoItems.length > 0) {
                     const { error: nutritionError } = await supabase
                         .from('nutritional_info')
                         .insert(
-                            nutritionalInfo.map(info => ({
+                            infoItems.map(info => ({
                                 info,
-                                product_id: id,
+                                productId: id,
                             }))
                         );
 
                     if (nutritionError) {
                         console.error('Error updating nutritional info:', nutritionError);
+                        throw nutritionError;
                     }
                 }
             }
 
             // Step 6: Update Weight Options
             if (productData.weightOptions !== undefined) {
-                await supabase.from('weight_options').delete().eq('product_id', id);
+                const { error: deleteWeightsError } = await supabase
+                    .from('weight_options')
+                    .delete()
+                    .eq('productId', id);
+                if (deleteWeightsError) throw deleteWeightsError;
                 
-                if (productData.weightOptions.length > 0) {
+                const weightOptions = productData.weightOptions.filter(
+                    option =>
+                        option.label.trim() &&
+                        Number.isFinite(option.multiplier) &&
+                        option.multiplier > 0,
+                );
+                if (weightOptions.length > 0) {
                     const { error: weightError } = await supabase
                         .from('weight_options')
                         .insert(
-                            productData.weightOptions.map(option => ({
+                            weightOptions.map(option => ({
                                 label: option.label,
                                 multiplier: option.multiplier,
                                 image: option.image || null,
-                                product_id: id,
+                                productId: id,
                             }))
                         );
 
                     if (weightError) {
                         console.error('Error updating weight options:', weightError);
+                        throw weightError;
                     }
                 }
             }
 
             const completeProduct = await productService.getProductFromSupabase(id);
+            if (!completeProduct) {
+                throw new Error('Product was updated but could not be loaded.');
+            }
             return completeProduct;
         } catch (error) {
             console.error('Error in updateProduct:', error);
-            return null;
+            throw error;
         }
     },
 
     // Delete a product
     async deleteProduct(id: string): Promise<void> {
         try {
-            // Delete related data first - using snake_case column names
-            await supabase.from('tags').delete().eq('product_id', id);
-            await supabase.from('cooking_tips').delete().eq('product_id', id);
-            await supabase.from('nutritional_info').delete().eq('product_id', id);
-            await supabase.from('weight_options').delete().eq('product_id', id);
-            await supabase.from('product_images').delete().eq('product_id', id);
-
-            // Delete the product
-            const { error } = await supabase
+            const { data, error } = await supabase
                 .from('products')
                 .delete()
-                .eq('id', id);
+                .eq('id', id)
+                .select('id')
+                .maybeSingle();
 
             if (error) {
                 console.error('Error deleting product:', error);
                 throw error;
+            }
+            if (!data) {
+                throw new Error('Product was not deleted. It may not exist or you may not have permission.');
             }
         } catch (error) {
             console.error('Error in deleteProduct:', error);
