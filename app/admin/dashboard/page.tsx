@@ -172,7 +172,6 @@ export default function AdminDashboard() {
       setLoading(true);
       // Use getAllProducts to get the array directly
       const products = await getAllProducts();
-      console.log(products);
       // Ensure products is always an array
       setProductList(Array.isArray(products) ? products : []);
       setError(null);
@@ -264,14 +263,15 @@ export default function AdminDashboard() {
         // Refresh the product list
         await fetchProducts();
         setIsAddProductModalOpen(false);
-        // Optional: Show success message
-        console.log('Product created successfully:', createdProduct);
+        toast.success('Product created successfully');
       } else {
-        setError('Failed to create product');
+        toast.error('Failed to create product');
       }
     } catch (err) {
       console.error('Error creating product:', err);
-      setError('Failed to create product. Please try again.');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to create product',
+      );
     } finally {
       setLoading(false);
     }
@@ -291,14 +291,15 @@ export default function AdminDashboard() {
         await fetchProducts();
         setIsEditProductModalOpen(false);
         setSelectedProduct(null);
-        // Optional: Show success message
-        console.log('Product updated successfully:', updated);
+        toast.success('Product updated successfully');
       } else {
-        setError('Failed to update product');
+        toast.error('Failed to update product');
       }
     } catch (err) {
       console.error('Error updating product:', err);
-      setError('Failed to update product. Please try again.');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update product',
+      );
     } finally {
       setLoading(false);
     }
@@ -317,11 +318,12 @@ export default function AdminDashboard() {
       await fetchProducts();
       setIsDeleteProductModalOpen(false);
       setSelectedProduct(null);
-      // Optional: Show success message
-      console.log('Product deleted successfully');
+      toast.success('Product deleted successfully');
     } catch (err) {
       console.error('Error deleting product:', err);
-      alert('Failed to delete product');
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to delete product',
+      );
     } finally {
       setLoading(false);
     }

@@ -231,6 +231,8 @@ export default function AddProductModal({
               <input
                 type="number"
                 required
+                min="0"
+                step="1"
                 value={formData.price}
                 onChange={e =>
                   setFormData(prev => ({ ...prev, price: e.target.value }))
@@ -282,6 +284,7 @@ export default function AddProductModal({
                 <input
                   type="text"
                   value={formData.image}
+                  required
                   onChange={e =>
                     setFormData(prev => ({ ...prev, image: e.target.value }))
                   }
@@ -357,6 +360,7 @@ export default function AddProductModal({
                 <div key={index} className="flex items-center gap-3">
                   <input
                     type="text"
+                    required
                     placeholder="Label (e.g. 1kg)"
                     value={option.label}
                     onChange={e =>
@@ -366,6 +370,8 @@ export default function AddProductModal({
                   />
                   <input
                     type="number"
+                    required
+                    min="0.1"
                     placeholder="Multiplier"
                     step="0.1"
                     value={option.multiplier}
